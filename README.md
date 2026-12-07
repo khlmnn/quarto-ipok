@@ -14,7 +14,8 @@ page.
   for testing the API.
 - **Checked questions:** multiple-choice, number and text questions, checked in the
   browser, whose variant (numbers, options, data slice) depends on a per-student seed,
-  optionally with an isolated code cell that is saved with the answers.
+  optionally with an isolated code cell that is saved with the answers and, in number
+  and text questions, prints the answer.
 - **Progress page:** a table of the site's pages with questions and how many of them
   the student has solved, linked from the navbar when signed in.
 
@@ -274,8 +275,18 @@ stories = load_stories(part=...)  # skriv in delens nummer
   quarto-live's, makes it a quarto-live exercise named after the question, with the
   caption of an ordinary cell; a cell must not set `exercise` itself. "Run All Above"
   skips it and is not shown on it.)
+- In a `number` or `text` question, the **code gives the answer**: the answer field is
+  read-only, and each Run puts into it the last non-empty line of the last thing the run
+  showed, printed text (`print(n)`) or the value of a last expression (`n`). A value
+  loses a string's quotes (`'jeh'` → `jeh`) and a NumPy scalar's wrapper
+  (`np.float64(0.5)` → `0.5`). A run that shows neither or ends in an error gives no
+  answer ("Koden skrev inte ut något svar."). The student presses **Svara** to submit
+  it, so trying code does not use up attempts. A note under the field says how the
+  answer is given; say it in the question text too. In the debug panel the field can
+  be typed into, for testing. An `mcq` question's options are chosen as usual.
 - Its code and output are saved **in the question's record** (see "Stored data"): on
-  Run, on Start Over, and with every answer. They are restored like a code exercise's.
+  Run, on Start Over, and with every answer. They are restored like a code exercise's,
+  and the answer field with them.
 - Once the question is solved, the cell is **locked**: read-only, with Run Code and Start
   Over disabled (quarto-live fork, `live-lock`), and a note says so.
 - It is not a template: `{{placeholders}}` in it are not filled in. Values the student
@@ -299,7 +310,10 @@ is created, without a time zone.
 
 A question with a code cell also stores the cell's `code` and `output` (as for a code
 exercise: `code` is `null` while it is the page's code), written on Run and Start Over
-as well, and each answer keeps the `code` that was in the cell when it was given:
+as well, and each answer keeps the `code` that gave it: in a `number` or `text`
+question, the code of the run that printed the answer, even if the student has edited
+the cell since; in an `mcq` question (or for an answer typed in the debug panel), the
+code that was in the cell:
 
 ```json
 {"attempt": 0, "variant": "v03", "solved": true,

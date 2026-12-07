@@ -328,9 +328,11 @@
     return view ? view.state.doc.toString() : null;
   }
 
+  // A run's output is passed to w.onOutput (a question reads its answer from
+  // it, signed in or not) and saved when signed in.
   async function onRun(w, editorContainer) {
     clearRestoredOutput(w);
-    if (!account()) return;
+    if (!account() && !w.onOutput) return;
     const token = ++w.runToken;
     const before = w.cell.querySelector(".cell-output-container");
     await tick(); // let quarto-live update the editor's value first
@@ -342,13 +344,16 @@
       return c && c !== before ? c : null;
     });
     if (token !== w.runToken) return; // a newer run took over
-    await w.persist({ code: savedCode(w, code), output: readOutput(out) });
+    const data = { code: savedCode(w, code), output: readOutput(out) };
+    w.onOutput?.(data);
+    if (account()) await w.persist(data);
   }
 
   // Start Over puts the page's code back and clears the output; saved so.
   async function onStartOver(w) {
     clearRestoredOutput(w);
     w.runToken++; // a run still going is not saved
+    w.onOutput?.({ code: null, output: [] });
     if (!account()) return;
     await w.persist({ code: null, output: [] });
   }
@@ -397,7 +402,10 @@
   // is saved as an ordinary progress record, {attempt, variant, solved,
   // answers}, plus {code, output} of its code cell if it has one; each answer
   // also keeps the code that was in the cell and the time it was given (`at`,
-  // from the browser's clock). A solved question's cell is locked. With a
+  // from the browser's clock). In a number or text question with a code
+  // cell, the answer is not typed: it is the last line the code prints when
+  // it is run (see answerFromOutput), and the answer saves the code of that
+  // run. A solved question's cell is locked. With a
   // cooldown schedule, the next answer (or "New question") waits a number of
   // seconds after each wrong answer; the schedule and the clock are in the
   // browser, so this only slows students down.
@@ -416,7 +424,8 @@
       tryAgain: "Wrong, try again.", notANumber: "Enter a number, for example 3.5.",
       empty: "Enter an answer.", choose: "Choose an option.", signIn: "Sign in to save your answers.",
       loading: "Loading…", loadFailed: "Could not load the question: ", saveFailed: "Could not save your answer: ",
-      answerLabel: "Your answer", locked: "Solved: the code can no longer be changed.",
+      answerLabel: "Your answer", fromOutput: "Your answer is the last line your code prints.",
+      runFirst: "Run the code first.", noAnswer: "The code printed no answer.", locked: "Solved: the code can no longer be changed.",
       solvedAt: "Answered correctly ", waitWrong: "Wrong, try again in {t}.", waitNew: "Wrong. New question in {t}.",
       waitAnswer: "You can answer again in {t}.",
       saveCodeFailed: "Could not save your code: ", loadCodeFailed: "Could not load your saved code: ",
@@ -439,7 +448,8 @@
       tryAgain: "Fel, försök igen.", notANumber: "Skriv ett tal, till exempel 3,5.",
       empty: "Skriv ett svar.", choose: "Välj ett alternativ.", signIn: "Logga in för att spara dina svar.",
       loading: "Laddar …", loadFailed: "Kunde inte ladda frågan: ", saveFailed: "Kunde inte spara ditt svar: ",
-      answerLabel: "Ditt svar", locked: "Löst: koden kan inte ändras längre.",
+      answerLabel: "Ditt svar", fromOutput: "Ditt svar är den sista raden som koden skriver ut.",
+      runFirst: "Kör koden först.", noAnswer: "Koden skrev inte ut något svar.", locked: "Löst: koden kan inte ändras längre.",
       solvedAt: "Rätt besvarad ", waitWrong: "Fel, försök igen om {t}.", waitNew: "Fel. Ny fråga om {t}.",
       waitAnswer: "Du kan svara igen om {t}.",
       saveCodeFailed: "Kunde inte spara din kod: ", loadCodeFailed: "Kunde inte ladda din sparade kod: ",
@@ -521,6 +531,25 @@
     const x = s.normalize("NFC").trim().replace(/\s+/g, " ");
     return ignoreCase ? x.toLocaleLowerCase(cfg.lang) : x;
   };
+
+  // The answer a run gives: the last non-empty line of the last thing it
+  // showed, printed text or the value of its last expression. A value's repr
+  // loses a string's quotes and a NumPy scalar's wrapper (np.float64(0.5)).
+  // null if the run showed neither, or ended in an error.
+  function answerFromOutput(output) {
+    const shown = (output || []).filter((o) => o.kind === "stdout" || o.kind === "display" || o.kind === "stderr");
+    const last = shown[shown.length - 1];
+    if (!last || last.kind === "stderr") return null;
+    const lines = (last.text ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
+    let a = lines[lines.length - 1];
+    if (a === undefined) return null;
+    if (last.kind === "display") {
+      a = a.replace(/^(?:np|numpy)\.\w+\((.*)\)$/, "$1");
+      const m = a.match(/^(['"])(.*)\1$/);
+      if (m) a = m[2];
+    }
+    return a;
+  }
 
   // {ok: true, correct} or {ok: false, hint} for input that is not an answer.
   function check(q, v, value) {
@@ -794,10 +823,15 @@
         ...(q.type === "number" ? { inputmode: "decimal" } : {}),
       });
       if (solved) input.value = lastCorrect(q) ?? "";
+      else if (q.fromOutput) input.value = q.run?.answer ?? "";
       else if (q.keep != null) input.value = q.keep;
       input.disabled = solved;
+      // Read-only when the answer comes from the code, except in the debug
+      // panel, so that a teacher (and check-site.mjs) can type answers.
+      if (q.fromOutput && !debug) input.readOnly = true;
       input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(q); } });
       q.input.replaceChildren(input);
+      if (q.fromOutput && !solved) q.input.append(el("div", { class: "ipok-question-note", text: t("fromOutput") }));
     }
 
     q.submitButton.hidden = solved;
@@ -821,6 +855,10 @@
     if (q.state.solved || q.view !== "answering" || cooldownLeft(q) > 0) return;
     const v = q.shown;
     const value = readAnswer(q);
+    if (q.fromOutput && value.trim() === "") {
+      setQStatus(q, t(q.run ? "noAnswer" : "runFirst"), "err");
+      return;
+    }
     const r = check(q, v, value);
     if (!r.ok) {
       setQStatus(q, r.hint, "err");
@@ -828,7 +866,9 @@
     }
     const s = q.state;
     const entry = { variant: v.id, answer: value, correct: r.correct, at: new Date().toISOString() };
-    if (q.codeWidget) {
+    if (q.fromOutput && q.run && value === q.run.answer) {
+      entry.code = q.run.code; // the code that printed the answer
+    } else if (q.codeWidget) {
       const code = editorCode(q.codeWidget);
       entry.code = code === null ? null : savedCode(q.codeWidget, code);
     }
@@ -900,10 +940,29 @@
       q.lockNote = el("div", { class: "ipok-question-note ipok-lock-note", text: t("locked") });
       q.lockNote.hidden = true;
       codeDiv.append(q.lockNote);
+      if (q.type !== "mcq") {
+        q.fromOutput = true;
+        q.codeWidget.onOutput = (data) => onQuestionRun(q, data);
+      }
     }
     setQStatus(q, t("loading"));
     q.submitButton.disabled = true;
     return q;
+  }
+
+  // A run of the question's code: its answer goes into the answer field.
+  function setRun(q, data) {
+    q.run = data.output.length ? { answer: answerFromOutput(data.output), code: data.code } : null;
+  }
+
+  function onQuestionRun(q, data) {
+    if (q.state.solved || q.view !== "answering") return;
+    setRun(q, data);
+    const input = q.input.querySelector("input.ipok-answer");
+    if (input) input.value = q.run?.answer ?? "";
+    q.hint = q.run && q.run.answer === null ? t("noAnswer") : null;
+    q.hintKind = "err";
+    if (cooldownLeft(q) === 0) restStatus(q);
   }
 
   async function initQuestions() {
@@ -930,6 +989,7 @@
       q.state = parseState(byId.get(q.id));
       q.submitButton.disabled = false;
       if (q.codeWidget) restoreSaved(q.codeWidget, q.state);
+      if (q.fromOutput) setRun(q, q.state);
       renderQuestion(q);
     }
     if (questions.size || widgets.size) await initDebug();
@@ -993,6 +1053,10 @@
     ]);
     document.body.appendChild(panel);
     debug = { panel, all: false };
+    for (const q of questions.values()) {
+      const input = q.fromOutput && q.input.querySelector("input.ipok-answer");
+      if (input) input.readOnly = false;
+    }
     show();
     for (const q of questions.values()) renderQuestionDebug(q);
   }
@@ -1024,7 +1088,7 @@
     reset.onclick = async () => {
       try { if (account()) await deleteRecord(q.id); }
       catch (e) { setQStatus(q, e.message, "err"); return; }
-      q.state = freshState(); q.debugOffset = 0; q.hint = null; q.keep = null;
+      q.state = freshState(); q.debugOffset = 0; q.hint = null; q.keep = null; q.run = null;
       if (q.codeWidget) {
         const w = q.codeWidget;
         w.runToken++;

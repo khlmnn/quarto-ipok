@@ -25,3 +25,4 @@
 .ipok-code-status { font-size: .85rem; margin: -.5rem 0 .75rem; }
 .exercise-editor-locked .exercise-editor-body { background: var(--bs-tertiary-bg, #f8f9fa); }
 .ipok-lock-note { margin-top: -.5rem; }
+.ipok-question-input .ipok-answer[readonly] { background: var(--bs-tertiary-bg, #f8f9fa); }
