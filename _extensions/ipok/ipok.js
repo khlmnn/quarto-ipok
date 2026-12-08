@@ -513,8 +513,10 @@
 
   // ---- Checking
 
+  // A trailing percent sign is allowed and ignored, as printed by Python's
+  // f"{x:.2%}" (12.64%) or written in Swedish (12,64 %).
   function parseNumber(s) {
-    const x = s.replace(/[\s  ]/g, "").replace(/^[−–]/, "-");
+    const x = s.replace(/[\s  ]/g, "").replace(/^[−–]/, "-").replace(/%$/, "");
     if (!/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(x)) return null;
     return Number(x.replace(",", "."));
   }
