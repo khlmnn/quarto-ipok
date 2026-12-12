@@ -2,7 +2,8 @@
 // `.exercise[data-exercise-id]` on the page (plain or code exercise),
 // checked questions (`.question[data-question-id]`) whose variant depends on
 // a per-student seed and whose code cell (`.ipok-question-code`) is saved
-// with the question, and the progress table of a `.ipok-progress` page.
+// with the question, polls (`.poll[data-poll-id]`), and the progress table
+// of a `.ipok-progress` page.
 // Configuration is written by ipok.lua into
 // <script id="ipok-config" type="application/json">.
 (() => {
@@ -442,6 +443,7 @@
       plainData: "Data for {id}", plainSave: "Save (PUT)", plainDelete: "Delete",
       plainSignIn: "sign in to load and save", plainNothing: "nothing saved yet", plainSaved: "saved ",
       plainSaving: "saving…", plainLoadFailed: "load failed: ", plainSaveFailed: "save failed: ",
+      pollSignIn: "Sign in to answer.", pollSaving: "Saving…", pollSaved: "Saved ",
     },
     sv: {
       answer: "Svara", correct: "Rätt!", wrong: "Fel.", newQuestion: "Ny fråga",
@@ -466,6 +468,7 @@
       plainData: "Data för {id}", plainSave: "Spara (PUT)", plainDelete: "Radera",
       plainSignIn: "logga in för att ladda och spara", plainNothing: "inget sparat än", plainSaved: "sparat ",
       plainSaving: "sparar …", plainLoadFailed: "kunde inte ladda: ", plainSaveFailed: "kunde inte spara: ",
+      pollSignIn: "Logga in för att svara.", pollSaving: "Sparar …", pollSaved: "Sparat ",
     },
   };
   const t = (key) => (STRINGS[(cfg.lang || "en").slice(0, 2)] || STRINGS.en)[key];
@@ -967,6 +970,69 @@
     if (cooldownLeft(q) === 0) restStatus(q);
   }
 
+  // ---- Polls
+  //
+  // A poll asks for one of a list of options and has no right answer: no
+  // variants, no checking, and it does not count on the progress page or for
+  // the gate. Choosing an option saves it at once as the poll's record,
+  // {answer, at}; the student can change it later (the API's shadow table
+  // keeps the earlier answers). Signed out, the options are disabled, since
+  // the answer could not be saved.
+
+  const polls = new Map(); // pollId -> poll
+
+  function setupPoll(div, data) {
+    const p = {
+      ...data, div,
+      input: el("div", { class: "ipok-poll-input" }),
+      status: el("span", { class: "ipok-status", role: "status" }),
+    };
+    const name = `ipok-poll-${p.id}`;
+    p.radios = p.options.map((o) => {
+      const input = el("input", { type: "radio", name, class: "form-check-input", value: o });
+      input.disabled = true;
+      input.addEventListener("change", () => { if (input.checked) savePoll(p, o); });
+      p.input.append(el("label", { class: "ipok-check" }, [input, el("span", { text: o })]));
+      return input;
+    });
+    div.append(p.input, el("div", { class: "ipok-question-note" }, [p.status]));
+    setPollStatus(p, account() ? t("loading") : t("pollSignIn"));
+    return p;
+  }
+
+  function setPollStatus(p, text, kind = "") {
+    p.status.textContent = text;
+    p.status.className = "ipok-status " + kind;
+  }
+
+  function parsePoll(ex) {
+    let d = {};
+    try { d = JSON.parse(ex?.exerciseData || "{}") || {}; } catch { /* not JSON */ }
+    return { answer: typeof d.answer === "string" ? d.answer : null, at: answerTime(d) };
+  }
+
+  function renderPoll(p, saved) {
+    p.saved = saved;
+    for (const r of p.radios) {
+      r.checked = r.value === saved.answer;
+      r.disabled = false;
+    }
+    setPollStatus(p, saved.at !== null ? t("pollSaved") + formatTime(saved.at) : "", "");
+  }
+
+  async function savePoll(p, answer) {
+    const at = new Date().toISOString();
+    setPollStatus(p, t("pollSaving"));
+    try {
+      await putRecord(p.id, JSON.stringify({ answer, at }));
+      renderPoll(p, { answer, at: Date.parse(at) });
+    } catch (e) {
+      console.error("[ipok]", e);
+      for (const r of p.radios) r.checked = r.value === p.saved?.answer;
+      setPollStatus(p, t("saveFailed") + e.message, "err");
+    }
+  }
+
   async function initQuestions() {
     const list = Array.isArray(cfg.questions) ? cfg.questions : [];
     for (const data of list) {
@@ -974,19 +1040,25 @@
       const q = div && setupQuestion(div, data);
       if (q) questions.set(q.id, q);
     }
+    for (const data of Array.isArray(cfg.polls) ? cfg.polls : []) {
+      const div = document.querySelector(`.poll[data-poll-id="${CSS.escape(data.id)}"]`);
+      if (div) polls.set(data.id, setupPoll(div, data));
+    }
     const signedIn = !!account();
     let section = null;
     try {
-      if (signedIn && (widgets.size || questions.size)) section = await api("GET", sectionPath());
+      if (signedIn && (widgets.size || questions.size || polls.size)) section = await api("GET", sectionPath());
       if (questions.size) seed = await loadSeed();
     } catch (e) {
       console.error("[ipok]", e);
       for (const q of questions.values()) setQStatus(q, t("loadFailed") + e.message, "err");
+      for (const p of polls.values()) setPollStatus(p, t("loadFailed") + e.message, "err");
       if (signedIn) await loadProgress();
       return;
     }
     if (signedIn) await loadProgress({ section });
     const byId = new Map((section?.exercises || []).map((x) => [x.exerciseId, x]));
+    if (signedIn) for (const p of polls.values()) renderPoll(p, parsePoll(byId.get(p.id)));
     for (const q of questions.values()) {
       q.state = parseState(byId.get(q.id));
       q.submitButton.disabled = false;
@@ -1204,7 +1276,7 @@
       section ??= await api("GET", sectionPath());
       const byId = new Map((section?.exercises || []).map((x) => [x.exerciseId, x]));
       for (const [id, w] of widgets) showStored(w, byId.get(id));
-      const orphans = [...byId.keys()].filter((id) => !widgets.has(id) && !questions.has(id));
+      const orphans = [...byId.keys()].filter((id) => !widgets.has(id) && !questions.has(id) && !polls.has(id));
       if (orphans.length) console.info("[ipok] stored exercises not on this page:", orphans);
     } catch (e) {
       console.error("[ipok]", e);

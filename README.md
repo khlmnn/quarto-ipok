@@ -16,6 +16,8 @@ page.
   browser, whose variant (numbers, options, data slice) depends on a per-student seed,
   optionally with an isolated code cell that is saved with the answers and, in number
   and text questions, prints the answer.
+- **Polls:** a choice among options with no right answer, such as how long a page took,
+  saved but not checked or counted as progress.
 - **Progress page:** a table of the site's pages with questions and how many of them
   the student has solved, linked from the navbar when signed in.
 
@@ -350,6 +352,37 @@ where sign-in does not work; only the local seed is involved there).
   deletes the question's record.
 - **Visa alla varianter** lists every question's table in the student's order, to
   proof-read generated tables.
+
+## Polls
+
+A poll asks for one of a list of options and has no right answer, for example how long
+a page took. It is a fenced div with class `poll` and an `id`, ending with a bullet list
+of the options:
+
+```markdown
+::: {.poll id="tid"}
+Hur lång tid tog det här avsnittet för dig?
+
+- Mycket mindre än en timme
+- Ungefär en timme
+- Mycket mer än en timme
+:::
+```
+
+- The options are shown as radio buttons after the text, as plain text in the
+  author's order. Choosing one saves it at once; the student can change it later.
+- It is not a question: no variants, no checking, no seed, and it does not count on the
+  [progress page](#progress-page) or for the [gate](#gate). `check-site.mjs` skips it.
+- Signed out, the options are disabled ("Logga in för att svara"), since the answer
+  could not be saved.
+- Stored as an ordinary record under `(course-instance, module-id, section-id, id)`:
+  `{"answer": "Ungefär en timme", "at": "2026-12-12T13:31:02.417Z"}`, the option's text
+  and the time it was chosen. Each change overwrites the record (the API's shadow table
+  keeps the earlier ones). Since the answer is the option's text, changing an option's
+  wording separates answers given before and after.
+- Ids share the namespace of exercises and questions on the page; the same id on every
+  page (e.g. `tid`) makes the answers easy to collect. The build fails on a poll without
+  a final bullet list, with fewer than 2 options, or with an option that appears twice.
 
 ## Progress page
 

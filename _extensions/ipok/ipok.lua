@@ -18,6 +18,13 @@
 --   [{"id": "v1", "a": 2, "b": 3, "answer": 5}]
 --   ```
 --   :::
+-- Polls (see the README, "Polls"): one of a list of options, not checked:
+--   ::: {.poll id="time"}
+--   How long did this section take you?
+--
+--   - Less than an hour
+--   - About an hour
+--   :::
 -- Progress page (see the README, "Progress page"), optionally linked from the
 -- navbar with the site option progress-page:
 --   ::: {.ipok-progress}
@@ -324,6 +331,31 @@ local function question(el, id)
   return el, q
 end
 
+-- ---- Polls --------------------------------------------------------------
+
+-- A .poll div: text, then a bullet list of options as its last block. The
+-- list is removed; ipok.js shows the options as radio buttons after the text.
+local function poll(el, id)
+  local list = el.content[#el.content]
+  if list == nil or list.t ~= "BulletList" then
+    fail("poll '" .. id .. "' must end with a bullet list of options")
+  end
+  local options, seen = {}, {}
+  for _, item in ipairs(list.content) do
+    local o = pandoc.utils.stringify(item)
+    if o == "" then fail("poll '" .. id .. "' has an empty option") end
+    if seen[o] then fail("poll '" .. id .. "': option '" .. o .. "' appears twice") end
+    seen[o] = true
+    table.insert(options, o)
+  end
+  if #options < 2 then fail("poll '" .. id .. "' needs at least 2 options") end
+  el.content:remove(#el.content)
+  el.attributes["id"] = nil
+  el.identifier = ""
+  el.attributes["data-poll-id"] = id
+  return el, { id = id, options = options }
+end
+
 -- ---- Progress page ------------------------------------------------------
 
 -- The id of a div, from id="…" or #…, as for exercises and questions.
@@ -414,11 +446,11 @@ function Pandoc(doc)
   end
   if config.module == RESERVED_MODULE then fail("module-id '" .. RESERVED_MODULE .. "' is reserved for ipok") end
 
-  local exercises, questions = {}, {}
+  local exercises, questions, polls = {}, {}, {}
   local seen = {}
   local function claim(id, what)
     if id == nil then fail(what .. " div without an id") end
-    if seen[id] then fail("duplicate exercise or question id '" .. id .. "'") end
+    if seen[id] then fail("duplicate exercise, question or poll id '" .. id .. "'") end
     seen[id] = true
   end
   doc = doc:walk({
@@ -441,6 +473,12 @@ function Pandoc(doc)
         table.insert(questions, q)
         return div
       end
+      if el.classes:includes("poll") then
+        claim(id, "poll")
+        local div, p = poll(el, id)
+        table.insert(polls, p)
+        return div
+      end
       if not el.classes:includes("exercise") then return nil end
       claim(id, "exercise")
       table.insert(exercises, id)
@@ -450,11 +488,12 @@ function Pandoc(doc)
     end,
   })
 
-  if (#exercises > 0 or #questions > 0) and (config.module == nil or config.section == nil) then
-    fail("page has exercises or questions but no module-id / section-id metadata")
+  if (#exercises > 0 or #questions > 0 or #polls > 0) and (config.module == nil or config.section == nil) then
+    fail("page has exercises, questions or polls but no module-id / section-id metadata")
   end
   config.exercises = exercises
   config.questions = questions
+  config.polls = polls
 
   -- Escape "</" so the JSON cannot terminate the script element early.
   local json = quarto.json.encode(config):gsub("</", "<\\/")

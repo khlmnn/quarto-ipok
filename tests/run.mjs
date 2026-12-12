@@ -55,7 +55,11 @@ const BAD = [
   ["number answer not a number", q(`id="a" type="number"`, "x", `[{"id":"v","answer":"5"}]`), "must be a number"],
   ["mcq answer not an option", q(`id="a" type="mcq"`, "x", `[{"id":"v","options":["1","2"],"answer":"3"}]`), "must be one of the options"],
   ["duplicate variant id", q(`id="a" type="text"`, "x", `[{"id":"v","answer":"y"},{"id":"v","answer":"z"}]`), "variant id 'v' appears twice"],
-  ["id clash with exercise", q(`id="a" type="text"`, "x", `[{"id":"v","answer":"y"}]`) + `\n\n::: {.exercise id="a"}\n:::`, "duplicate exercise or question id 'a'"],
+  ["id clash with exercise", q(`id="a" type="text"`, "x", `[{"id":"v","answer":"y"}]`) + `\n\n::: {.exercise id="a"}\n:::`, "duplicate exercise, question or poll id 'a'"],
+  ["poll id clash", `::: {.poll id="a"}\nx\n\n- 1\n- 2\n:::\n\n::: {.exercise id="a"}\n:::`, "duplicate exercise, question or poll id 'a'"],
+  ["poll without options", `::: {.poll id="a"}\nx\n:::`, "must end with a bullet list of options"],
+  ["poll with one option", `::: {.poll id="a"}\nx\n\n- 1\n:::`, "needs at least 2 options"],
+  ["poll with a repeated option", `::: {.poll id="a"}\nx\n\n- 1\n- 1\n:::`, "option '1' appears twice"],
   ["decimals on text", q(`id="a" type="text" decimals="2"`, "x", `[{"id":"v","answer":"y"}]`), "only allowed in number questions"],
   ["bad ipok-name part", `{{< ipok-name part="last" >}}`, 'part must be "first"'],
   ["bad cooldown", q(`id="a" type="text" cooldown="10, x"`, "x", `[{"id":"v","answer":"y"}]`), "cooldown value 'x' must be a non-negative integer"],
@@ -498,6 +502,40 @@ async function testProgress(browser) {
   await context.close();
 }
 
+async function testPolls(browser) {
+  console.log("polls");
+  store.clear();
+  const P = (page) => page.locator('.poll[data-poll-id="p-time"]');
+  const radios = (page) => P(page).locator("input[type=radio]");
+  let { page, context, errors } = await openPage(browser);
+  eq(await P(page).locator("label").allTextContents(), ["Mindre än en timme", "Ungefär en timme", "Mer än en timme"], "options in the author's order");
+  ok(await radios(page).evaluateAll((xs) => xs.every((x) => x.disabled)), "signed out: options disabled");
+  eq(await P(page).locator(".ipok-status").textContent(), "Logga in för att svara.", "signed out: sign-in note");
+  eq(await P(page).locator(".question-header, .ipok-buttons").count(), 0, "no answer button");
+  await context.close();
+
+  ({ page, context, errors } = await openPage(browser, { roles: ["Student"] }));
+  await page.waitForFunction(() => !document.querySelector('.poll input[type=radio]').disabled);
+  eq(await P(page).locator(".ipok-status").textContent(), "", "signed in, nothing saved: no status");
+  await radios(page).nth(1).check();
+  let r = await settled("test-module", "questions", "p-time", (r) => r);
+  eq(r?.answer, "Ungefär en timme", "choosing an option saves it");
+  ok(!Number.isNaN(Date.parse(r?.at)), "with its time", JSON.stringify(r));
+  await page.waitForFunction(() => /^Sparat /.test(document.querySelector(".poll .ipok-status").textContent));
+  await radios(page).nth(2).check();
+  r = await settled("test-module", "questions", "p-time", (r) => r?.answer === "Mer än en timme");
+  eq(r?.answer, "Mer än en timme", "the answer can be changed");
+  await context.close();
+
+  ({ page, context, errors } = await openPage(browser, { roles: ["Student"] }));
+  await page.waitForFunction(() => /^Sparat /.test(document.querySelector(".poll .ipok-status").textContent));
+  eq(await radios(page).evaluateAll((xs) => xs.map((x) => x.checked)), [false, false, true], "answer restored after reload");
+  ok(/^Sparat \d+ \S+ \d{4} \d\d:\d\d$/.test(await P(page).locator(".ipok-status").textContent()), "with the time it was saved",
+    await P(page).locator(".ipok-status").textContent());
+  ok(errors.length === 0, "no console errors", errors.join("; "));
+  await context.close();
+}
+
 // ---- Main --------------------------------------------------------------------
 
 const only = process.argv[2];
@@ -514,6 +552,7 @@ if (!only || only !== "errors") {
     await testSignedIn(browser);
     await testCooldown(browser);
     await testTeacherDebug(browser);
+    await testPolls(browser);
     await testProgress(browser);
   } finally {
     await browser.close();

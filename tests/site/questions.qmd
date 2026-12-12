@@ -71,3 +71,11 @@ print("{{part}}", f"{x}", len(stories))
 ::: {.exercise id="ex-plain"}
 A plain exercise next to the questions.
 :::
+
+::: {.poll id="p-time"}
+Hur lång tid tog den här sidan?
+
+- Mindre än en timme
+- Ungefär en timme
+- Mer än en timme
+:::
