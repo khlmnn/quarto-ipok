@@ -400,8 +400,9 @@ title: Min sida
 
 The div gets a table with one row per page that has questions: the page's title as a
 link, and *x* / *y*, where *y* is the number of questions on the page and *x* the number
-of them the student has solved; a last row gives the totals. Records of questions that
-are no longer on a page do not count. Signed-out visitors see "Logga in för att se dina
+of them the student has solved, and a light, green if *x* = *y* and red otherwise; a last
+row gives the totals. The table is striped (Bootstrap's `table-striped`). Records of
+questions that are no longer on a page do not count. Signed-out visitors see "Logga in för att se dina
 framsteg." Name the page in the site option `progress-page` to give signed-in users a
 "Min sida" link in the navbar; the page itself is not hidden, as nothing on a static site
 is.

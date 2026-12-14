@@ -458,11 +458,14 @@ async function testProgress(browser) {
   ({ page, context, errors } = await openPage(browser, { roles: ["Student"], path: "progress.html" }));
   await page.waitForSelector(".ipok-progress-table");
   const rows = await page.locator(".ipok-progress-table tbody tr").evaluateAll((trs) =>
-    trs.map((tr) => [tr.querySelector("a").textContent, tr.querySelector("a").getAttribute("href"), tr.lastChild.textContent]));
+    trs.map((tr) => [tr.querySelector("a").textContent, tr.querySelector("a").getAttribute("href"), tr.children[1].textContent]));
   eq(rows, [["Cooldown", "cooldown.html", "0 / 2"], ["Questions", "questions.html", "1 / 7"], ["More questions", "sub/more.html", "1 / 1"]],
     "one row per page with questions, in path order, counting only solved questions on the page");
   eq(await page.locator(".ipok-progress-table tfoot").textContent(), "Totalt2 / 10", "total row");
-  ok(await page.locator('.ipok-progress-table tr[data-section="test-module/more"] td:last-child.ok').count() === 1, "a finished page is marked");
+  ok(await page.locator('.ipok-progress-table tr[data-section="test-module/more"] td:nth-child(2).ok').count() === 1, "a finished page is marked");
+  ok(await page.locator('.ipok-progress-table tr[data-section="test-module/more"] .ipok-light.on').count() === 1, "a finished page has a green light");
+  ok(await page.locator('.ipok-progress-table tbody .ipok-light.off').count() > 0, "an unfinished page has a red light");
+  ok(await page.locator('.ipok-progress-table tfoot .ipok-light.off').count() === 1, "total row: red light");
   ok(await page.locator(".ipok-gate").isHidden(), "some questions unsolved: gate hidden");
   ok(await page.locator(".ipok-gate-closed").isVisible(), "some questions unsolved: closed gate shown");
   eq(await page.locator(".ipok-name").allTextContents(), ["Test Student", "Test Student", "Test"], "signed in: name shown, or first name");
@@ -477,6 +480,7 @@ async function testProgress(browser) {
   ({ page, context, errors } = await openPage(browser, { roles: ["Student"], path: "progress.html" }));
   await page.waitForSelector(".ipok-progress-table");
   eq(await page.locator(".ipok-progress-table tfoot").textContent(), "Totalt10 / 10", "all solved: total row");
+  ok(await page.locator('.ipok-progress-table tfoot .ipok-light.on').count() === 1, "all solved: green light");
   ok(await page.locator(".ipok-gate").isVisible(), "all solved: gate shown");
   ok(await page.locator(".ipok-gate-closed").isHidden(), "all solved: closed gate hidden");
   ok(errors.length === 0, "no console errors", errors.join("; "));
@@ -495,8 +499,8 @@ async function testProgress(browser) {
     setup: (c) => c.route("**/mock-api/**/sections/more", (route) => route.fulfill({ status: 500 })),
   }));
   await page.waitForSelector(".ipok-progress-table");
-  eq(await page.locator('.ipok-progress-table tr[data-section="test-module/more"] td:last-child').textContent(), "kunde inte laddas", "failed section is marked");
-  eq(await page.locator('.ipok-progress-table tr[data-section="test-module/questions"] td:last-child').textContent(), "7 / 7", "other sections still shown");
+  eq(await page.locator('.ipok-progress-table tr[data-section="test-module/more"] td:nth-child(2)').textContent(), "kunde inte laddas", "failed section is marked");
+  eq(await page.locator('.ipok-progress-table tr[data-section="test-module/questions"] td:nth-child(2)').textContent(), "7 / 7", "other sections still shown");
   ok(await page.locator(".ipok-gate").isHidden(), "a section failed: gate hidden");
   ok(await page.locator(".ipok-gate-closed").isHidden(), "a section failed: closed gate hidden");
   await context.close();

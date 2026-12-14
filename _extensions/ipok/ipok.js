@@ -435,7 +435,8 @@
       dAll: "Show all variants", dNext: "Next variant", dReset: "Reset", dVariant: "variant",
       dAttempt: "attempt", dSolved: "solved", dAnswer: "answer", dOffset: "debug offset, not saved",
       dLocal: "signed out: local seed, nothing is saved",
-      myPage: "My page", pPage: "Page", pSolved: "Solved", pTotal: "Total",
+      myPage: "My page", pPage: "Page", pSolved: "Solved", pTotal: "Total", pDone: "Done",
+      pAllDone: "all solved", pNotDone: "not all solved yet",
       pSignIn: "Sign in to see your progress.", pNone: "There are no questions yet.",
       pLoadFailed: "could not be loaded",
       signInButton: "Sign in", signOut: "Sign out", notSignedIn: "Not signed in",
@@ -460,7 +461,8 @@
       dAll: "Visa alla varianter", dNext: "Nästa variant", dReset: "Återställ", dVariant: "variant",
       dAttempt: "försök", dSolved: "löst", dAnswer: "svar", dOffset: "debug-förskjutning, sparas inte",
       dLocal: "utloggad: lokal seed, inget sparas",
-      myPage: "Min sida", pPage: "Sida", pSolved: "Rätt besvarade", pTotal: "Totalt",
+      myPage: "Min sida", pPage: "Sida", pSolved: "Rätt besvarade", pTotal: "Totalt", pDone: "Klart",
+      pAllDone: "alla rätt besvarade", pNotDone: "inte alla rätt besvarade än",
       pSignIn: "Logga in för att se dina framsteg.", pNone: "Det finns inga frågor än.",
       pLoadFailed: "kunde inte laddas",
       signInButton: "Logga in", signOut: "Logga ut", notSignedIn: "Inte inloggad",
@@ -1216,7 +1218,8 @@
   // its questions the student has solved. Only questions still on a page
   // count. One GET per section, all at once. Once every section has loaded,
   // a `.ipok-gate` div (hidden by ipok.lua) is shown if every question is
-  // solved, and a `.ipok-gate-closed` div if not.
+  // solved, and a `.ipok-gate-closed` div if not. A last column has a light,
+  // green if every question of the row is solved and red if not.
 
   async function initProgress() {
     const boxes = [...document.querySelectorAll(".ipok-progress")];
@@ -1243,22 +1246,24 @@
 
     let total = 0, done = 0, failed = 0;
     const row = (cells, tag = "td") => el("tr", {}, cells.map((c) => (typeof c === "string" ? el(tag, { text: c }) : el(tag, {}, [c]))));
+    const light = (on) => el("span", { class: `ipok-light ${on ? "on" : "off"}`, role: "img",
+      "aria-label": t(on ? "pAllDone" : "pNotDone"), title: t(on ? "pAllDone" : "pNotDone") });
     const rows = pages.map((p) => {
       const s = solved.get(key(p));
       const n = p.questions.length;
       const x = s ? p.questions.filter((id) => s.has(id)).length : 0;
       total += n; done += x;
       if (!s) failed++;
-      const tr = row([el("a", { href: p.href, text: p.title }), s ? `${x} / ${n}` : t("pLoadFailed")]);
+      const tr = row([el("a", { href: p.href, text: p.title }), s ? `${x} / ${n}` : t("pLoadFailed"), s ? light(x === n) : ""]);
       tr.dataset.section = `${p.module}/${p.section}`;
-      if (!s) tr.lastChild.className = "ipok-status err";
-      else if (x === n) tr.lastChild.className = "ipok-status ok";
+      if (!s) tr.children[1].className = "ipok-status err";
+      else if (x === n) tr.children[1].className = "ipok-status ok";
       return tr;
     });
-    show(el("table", { class: "table ipok-progress-table" }, [
-      el("thead", {}, [row([t("pPage"), t("pSolved")], "th")]),
+    show(el("table", { class: "table table-striped ipok-progress-table" }, [
+      el("thead", {}, [row([t("pPage"), t("pSolved"), t("pDone")], "th")]),
       el("tbody", {}, rows),
-      el("tfoot", {}, [row([t("pTotal"), `${done} / ${total}`], "th")]),
+      el("tfoot", {}, [row([t("pTotal"), `${done} / ${total}`, failed ? "" : light(total > 0 && done === total)], "th")]),
     ]));
     if (failed === 0) {
       const passed = total > 0 && done === total;

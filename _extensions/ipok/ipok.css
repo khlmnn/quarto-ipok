@@ -21,7 +21,11 @@
 .ipok-debug-panel summary { font-weight: 600; cursor: pointer; }
 .ipok-debug-row { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; }
 .ipok-auth .ipok-progress-link { font-size: .85rem; white-space: nowrap; color: inherit; }
-.ipok-progress-table td:last-child, .ipok-progress-table th:last-child { text-align: right; white-space: nowrap; }
+.ipok-progress-table :is(td, th):nth-child(2) { text-align: right; white-space: nowrap; }
+.ipok-progress-table :is(td, th):nth-child(3) { text-align: center; width: 1%; white-space: nowrap; }
+.ipok-light { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -.05em; }
+.ipok-light.on { background: var(--bs-success, #198754); box-shadow: 0 0 .3em var(--bs-success, #198754); }
+.ipok-light.off { background: var(--bs-danger, #dc3545); box-shadow: 0 0 .3em var(--bs-danger, #dc3545); }
 .ipok-code-status { font-size: .85rem; margin: -.5rem 0 .75rem; }
 .exercise-editor-locked .exercise-editor-body { background: var(--bs-tertiary-bg, #f8f9fa); }
 .ipok-lock-note { margin-top: -.5rem; }
