@@ -30,7 +30,7 @@
 --   ::: {.ipok-progress}
 --   :::
 
-local VERSION = "0.11.0"
+local VERSION = "0.12.0"
 
 local SITE_KEYS = {
   { "client-id", "clientId" },
