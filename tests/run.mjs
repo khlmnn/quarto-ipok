@@ -339,7 +339,7 @@ async function testSignedIn(browser) {
   ({ page, context, errors } = await openPage(browser, { roles: ["Student"] }));
   eq(await status(page, "q-decimals"), "Rätt!", "solved question restored after reload");
   eq(await Q(page, "q-decimals").locator("input.ipok-answer").inputValue(), "0.33", "with the student's answer");
-  ok(/^Rätt besvarad \d+ \S+ \d{4} \d\d:\d\d$/.test(await Q(page, "q-decimals").locator(".ipok-question-note").textContent()),
+  ok(/^Rätt besvarad \d{4}-\d\d-\d\d \d\d:\d\d$/.test(await Q(page, "q-decimals").locator(".ipok-question-note").textContent()),
     "and the time it was answered", await Q(page, "q-decimals").locator(".ipok-question-note").textContent());
   ok(await Q(page, "q-number").locator(".ipok-question-note").isHidden(), "no note on an unsolved question");
   ok(await Q(page, "q-mcq").locator(".ipok-question-input").textContent() !== mcqText, "after reload, the mcq shows the next variant");
@@ -534,7 +534,7 @@ async function testPolls(browser) {
   ({ page, context, errors } = await openPage(browser, { roles: ["Student"] }));
   await page.waitForFunction(() => /^Sparat /.test(document.querySelector(".poll .ipok-status").textContent));
   eq(await radios(page).evaluateAll((xs) => xs.map((x) => x.checked)), [false, false, true], "answer restored after reload");
-  ok(/^Sparat \d+ \S+ \d{4} \d\d:\d\d$/.test(await P(page).locator(".ipok-status").textContent()), "with the time it was saved",
+  ok(/^Sparat \d{4}-\d\d-\d\d \d\d:\d\d$/.test(await P(page).locator(".ipok-status").textContent()), "with the time it was saved",
     await P(page).locator(".ipok-status").textContent());
   ok(errors.length === 0, "no console errors", errors.join("; "));
   await context.close();

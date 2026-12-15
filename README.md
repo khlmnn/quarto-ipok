@@ -210,7 +210,7 @@ when an `mcq` question has fewer than 3 variants or a `number`/`text` question f
 Input that is not an answer (empty, or not a number) gives a hint and does not count as an
 attempt. Answers are never revealed. A solved question stays solved and is shown
 read-only with the student's answer and, when signed in, the time it was answered
-("Rätt besvarad 19 nov. 2026 14:32"). Attempts are unlimited, but may have to wait
+("Rätt besvarad 2026-11-19 14:32"). Attempts are unlimited, but may have to wait
 (see the next section).
 
 ### Waiting after wrong answers

@@ -137,6 +137,12 @@
   // Same encoding as quarto-live's json_as_b64 (base64 of UTF-8 JSON).
   const b64Json = (s) => JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
 
+  // A time as an ISO date and local time to the minute, "2026-12-14 16:48".
+  function formatTime(ms) {
+    const d = new Date(ms), pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
   // Code widgets show only errors.
   function setStatus(w, text, kind = "") {
     w.status.textContent = text;
@@ -211,7 +217,7 @@
       setStatus(w, t("plainNothing"));
       return;
     }
-    setStatus(w, t("plainSaved") + new Date(ex.completed).toLocaleString(cfg.lang || "en"), "ok");
+    setStatus(w, t("plainSaved") + formatTime(Date.parse(ex.completed)), "ok");
     w.stored.hidden = false;
     w.stored.textContent = ex.exerciseData ?? "";
   }
@@ -724,9 +730,6 @@
     const ms = typeof entry?.at === "string" ? Date.parse(entry.at) : NaN;
     return Number.isFinite(ms) ? ms : null;
   }
-
-  const formatTime = (ms) =>
-    new Intl.DateTimeFormat(cfg.lang || "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(ms));
 
   // ---- Cooldown
   //
